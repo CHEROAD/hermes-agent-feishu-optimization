@@ -324,6 +324,13 @@ class GatewayTurnPersistenceMixin:
         except Exception as e:
             logger.debug("Watch queue drain error: %s", e)
 
+        # Feishu: refresh the background-task panel after the drain so a job that finished
+        # during this turn shows its exit code, and a long job shows as still running.
+        try:
+            await self._refresh_bg_task_panel()
+        except Exception as e:
+            logger.debug("bg task panel refresh error: %s", e)
+
     # One owner for the boundary copy (agent/turn_failure_copy.py): the core closer in
     # agent/conversation_loop.py writes the same row on the paths that never reach this layer.
 
@@ -832,6 +839,25 @@ class GatewayTurnPersistenceMixin:
                 event._streamed_final_response = str(response or "")
             return None
 
+        # Fold the answer into the turn's progress card when the platform keeps one, so a
+        # turn that ran tools still occupies a single message.
+        if response and adapter is not None and not agent_result.get("failed"):
+            _folder = getattr(adapter, "append_final_to_progress_card", None)
+            if callable(_folder):
+                try:
+                    _fold_meta = {"reply_open_id": getattr(source, "user_id", None)}
+                    _folded = _folder(source.chat_id, response, _fold_meta,
+                                      session_key=session_key)
+                    if inspect.isawaitable(_folded):
+                        _folded = await _folded
+                    if _folded:
+                        with suppress(Exception):
+                            event._streamed_final_response = str(response or "")
+                        agent_result["already_sent"] = True
+                        return None
+                except Exception as _fold_err:
+                    logger.debug("folding final into the progress card failed: %s", _fold_err)
+
         return response
 
     # Chat-side next steps keyed by HTTP status; Hermes commands only (/login is the gateway's own
@@ -915,6 +941,41 @@ class GatewayTurnPersistenceMixin:
             t("gateway.errors.generic_failed_with_hint", hint=status_hint), PARTIAL_FAILED_TURN_NOTICE,
         ), error=local_error)
 
+    async def _hmwa_deliver_stopped_partial(self, source, event, agent_result, session_key) -> None:
+        """Deliver a stopped turn's partial answer, marked as stopped.
+
+        ``/stop`` invalidates the run generation and the in-flight result used to be dropped
+        entirely: the answer sat in the transcript but never reached the chat. Deliver it with a
+        trailing 已停止 marker, and claim ``already_sent`` so the turn's finally-block does not
+        also paint the "no output" notice over the card.
+        """
+        try:
+            if not isinstance(agent_result, dict) or agent_result.get("already_sent"):
+                return
+            reason = ""
+            try:
+                state = self._peek_session_state(session_key) if session_key else None
+                reason = str(getattr(state.persistent, "run_invalidation_reason", "") or "") if state else ""
+            except Exception:
+                reason = ""
+            if not reason.startswith("stop_command"):
+                return
+            text = str(agent_result.get("final_response") or "").strip()
+            if len(text) < 2:
+                return
+            adapter = self._delivery_adapter_for(source)
+            chat_id = getattr(source, "chat_id", None)
+            if adapter is None or not chat_id:
+                return
+            result = await adapter.send(
+                chat_id, text + "\n\n（已停止）",
+                reply_to=self._reply_anchor_for_event(event), metadata=None,
+            )
+            if getattr(result, "success", False):
+                agent_result["already_sent"] = True
+                logger.info("Delivered the partial answer of a stopped turn to %s", chat_id)
+        except Exception:
+            logger.debug("stopped-turn partial delivery failed", exc_info=True)
     async def _hmwa_content_policy_error_reply(self, e, event, source, session_entry, session_key, prepared):
         """An escaped safety-filter block: the same outcome as a refusal the agent stamps itself. The
         user's message stays in the chat as the greyed refused notice but leaves the model's replay
