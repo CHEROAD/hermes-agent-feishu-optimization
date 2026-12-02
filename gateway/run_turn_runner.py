@@ -26,7 +26,7 @@ from agent.replay_cleanup import canonicalize_replay_history
 from agent.stream_diag import turn_trace_begin, turn_trace_mark, turn_trace_span
 from gateway.config import Platform
 from gateway.media_repair import repair_explicit_computer_use_media_paths
-from gateway.platforms.base import _AUDIO_EXTS, BasePlatformAdapter
+from gateway.platforms.base import _AUDIO_EXTS, BasePlatformAdapter, is_platform
 from gateway.platforms.base_exec_approval import ea_default_reason_text
 from gateway.run_resume_evidence import ResumeEvidence, resume_evidence_history
 from gateway.turn_context import TurnContext
@@ -891,7 +891,7 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
         try:
             ctx = self._ctx
             source = getattr(ctx, "source", None)
-            if source is None or getattr(source, "platform", None) != Platform.FEISHU:
+            if source is None or not is_platform(getattr(source, "platform", None), "feishu"):
                 return
             fn = getattr(ctx._status_adapter, "note_agent_status", None)
             chat_id = getattr(ctx, "_status_chat_id", None)
