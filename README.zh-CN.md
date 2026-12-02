@@ -24,6 +24,31 @@
 
 Hermes 会记住你的偏好，检索过去的对话，并将复杂任务的处理方法整理成可复用的技能。你可以在电脑或服务器上运行 Hermes，随时用手机继续对话。
 
+> ### 🔧 本仓库：飞书 / Lark 折叠进度卡片
+>
+> [CHEROAD/hermes-agent-feishu-optimization](https://github.com/CHEROAD/hermes-agent-feishu-optimization)
+> 是 [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) 的 fork，跟随上游
+> `main`，并在此基础上加了一个飞书专属的交互优化。
+>
+> **改动内容** —— `plugins/platforms/feishu/adapter.py`
+>
+> | | 上游 | 本 fork |
+> |---|---|---|
+> | 工具进度 | 每次工具调用发一条消息，长任务会刷屏 | 合并为一张折叠交互卡片，一步一行，点击展开 |
+> | 最终回复 | 单独发一条消息 | 折叠进进度卡片本身（不超过飞书 30 KB 卡片上限时） |
+> | 长记录 | — | 裁剪为最新的完整行（约 6 KB），并重新平衡代码块 |
+> | 轮次生命周期 | — | 每轮一张卡片，下一轮重新开始 |
+>
+> **开关** —— 折叠卡片默认开启。在 gateway 环境中设置 `HERMES_FEISHU_FOLDED_PROGRESS=0`
+> 可关闭，回退到上游行为。
+>
+> **同步上游**
+>
+> ```bash
+> git fetch upstream          # upstream = https://github.com/NousResearch/hermes-agent.git
+> git rebase upstream/main
+> ```
+
 <details>
 <summary><strong>Hermes 能做什么？</strong></summary>
 

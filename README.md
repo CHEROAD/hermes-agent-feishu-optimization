@@ -24,6 +24,31 @@
 
 Hermes remembers your preferences, searches past conversations, and turns complex tasks into reusable skills. Run it on your laptop or a server and pick up the conversation from your phone.
 
+> ### 🔧 This fork: Feishu / Lark folded progress cards
+>
+> [CHEROAD/hermes-agent-feishu-optimization](https://github.com/CHEROAD/hermes-agent-feishu-optimization)
+> is a fork of [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent). It tracks
+> upstream `main` and adds one Feishu-specific UX improvement on top.
+>
+> **What it changes** — `plugins/platforms/feishu/adapter.py`
+>
+> | | Upstream | This fork |
+> |---|---|---|
+> | Tool progress | one chat message per tool call, so a long task floods the conversation | a single collapsed interactive card — one row per step, click to expand |
+> | Final answer | a separate message | folded into the progress card itself (when it fits under Feishu's 30 KB card limit) |
+> | Long transcripts | — | trimmed to the newest complete lines (~6 KB) with code fences re-balanced |
+> | Turn lifecycle | — | one card per turn; the next turn starts a fresh card |
+>
+> **Toggle** — the folded card is on by default. Set `HERMES_FEISHU_FOLDED_PROGRESS=0` in the
+> gateway environment to turn it off and fall back to upstream behavior.
+>
+> **Sync with upstream**
+>
+> ```bash
+> git fetch upstream          # upstream = https://github.com/NousResearch/hermes-agent.git
+> git rebase upstream/main
+> ```
+
 <details>
 <summary><strong>What can Hermes do?</strong></summary>
 
