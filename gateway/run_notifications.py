@@ -20,7 +20,7 @@ from typing import Any, Dict, Optional, cast
 from agent.i18n import t
 from agent.retry_utils import jittered_backoff
 from gateway.config import Platform, _BUILTIN_PLATFORM_VALUES
-from gateway.platforms.base import BasePlatformAdapter, _mark_notify_metadata
+from gateway.platforms.base import BasePlatformAdapter, _mark_notify_metadata, is_platform
 from gateway.platforms.event import MessageEvent, MessageType
 from gateway.session import SessionEntry, SessionSource, SessionStore
 from gateway.run_profile_home import completion_event_scope_or_refuse
@@ -1155,7 +1155,7 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
     def _note_feishu_delegation_done(self, evt: dict) -> None:
         """Flip the Feishu sub-agent row to 完成 when an async delegation finishes."""
         try:
-            adapter = self.adapters.get(Platform.FEISHU)
+            adapter = next((a for p, a in self.adapters.items() if is_platform(p, "feishu")), None)
             fn = getattr(adapter, "note_all_subagents_done", None)
             if not callable(fn):
                 return
@@ -1861,7 +1861,7 @@ class GatewayNotificationsMixin(GatewayUpdateNotificationsMixin, GatewayNotifica
         try:
             from tools.process_registry import process_registry
             from gateway.run import _redact_gateway_user_facing_secrets, _shorten_command_for_display
-            adapter = self.adapters.get(Platform.FEISHU)
+            adapter = next((a for p, a in self.adapters.items() if is_platform(p, "feishu")), None)
             updater = getattr(adapter, "update_background_tasks_card", None)
             if updater is None:
                 return

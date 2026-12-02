@@ -17,7 +17,7 @@ from agent.interrupt_compat import _accepts_keyword
 from agent.replay_cleanup import strip_stale_dangerous_confirmations
 from gateway.config import Platform
 from gateway.media_repair import repair_explicit_computer_use_media_paths
-from gateway.platforms.base import BasePlatformAdapter
+from gateway.platforms.base import BasePlatformAdapter, is_platform
 from gateway.platforms.helpers import typing_metadata_for_turn
 from gateway.turn_context import TurnContext
 from hermes_cli.config import cfg_get
@@ -1091,7 +1091,7 @@ class GatewayTurnProgressMixin:
         try:
             ctx = self._ctx
             source = getattr(ctx, "source", None)
-            if source is None or getattr(source, "platform", None) != Platform.FEISHU:
+            if source is None or not is_platform(getattr(source, "platform", None), "feishu"):
                 return
             adapter = self._runner._delivery_adapter_for(source)
             fn = getattr(adapter, "note_agent_status", None)
@@ -1106,7 +1106,7 @@ class GatewayTurnProgressMixin:
         try:
             ctx = self._ctx
             source = getattr(ctx, "source", None)
-            if source is None or getattr(source, "platform", None) != Platform.FEISHU:
+            if source is None or not is_platform(getattr(source, "platform", None), "feishu"):
                 return
             adapter = self._runner._delivery_adapter_for(source)
             chat_id = getattr(source, "chat_id", None)

@@ -97,6 +97,16 @@ def _platform_name(platform) -> str:
     return str(value or "").lower()
 
 
+def is_platform(platform, name: str) -> bool:
+    """True when *platform* is ``name`` - safe for plugin platforms.
+
+    A plugin platform only becomes a ``Platform`` member when something first calls
+    ``Platform("feishu")``. Reading ``Platform.FEISHU`` on a process that never did raises
+    AttributeError (a host with no Feishu credentials never builds it), so compare the value.
+    """
+    return _platform_name(platform) == str(name or "").strip().lower()
+
+
 def _or_default(thunk, default, exc=(TypeError, ValueError)):
     """``thunk()``, or ``default`` when it raises one of ``exc`` (numeric config/env coercion)."""
     try:

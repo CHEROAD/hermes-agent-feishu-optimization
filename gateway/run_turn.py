@@ -24,7 +24,7 @@ from contextvars import copy_context
 from gateway.bot_peer_notices import automatic_notices_allowed
 from gateway.config import Platform
 from gateway.platform_registry import registered_trait
-from gateway.platforms.base import BasePlatformAdapter, ProcessingOutcome, describe_proxy_error, safe_proxy_url_for_log
+from gateway.platforms.base import BasePlatformAdapter, ProcessingOutcome, describe_proxy_error, is_platform, safe_proxy_url_for_log
 from gateway.platforms.event import MessageEvent
 from gateway.platforms.helpers import hash_for_log, typing_metadata_for_turn
 from gateway.response_filters import (
@@ -200,7 +200,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             _turn_channel_prompt, _turn_source = channel
             # Feishu: open the turn card up front so the chat sees a live status before the
             # first tool call — and even when the model only thinks and never calls a tool.
-            if source.platform == Platform.FEISHU:
+            if is_platform(source.platform, "feishu"):
                 _fc_adapter = self._delivery_adapter_for(source)
                 _begin_card = getattr(_fc_adapter, "begin_turn_card", None)
                 if callable(_begin_card) and getattr(source, "chat_id", None):
@@ -315,7 +315,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
                     # A muted notice turn is deliberately silent — not a dropped answer.
                     or _intentional_silence
                 )
-                if (not _delivered and source.platform == Platform.FEISHU
+                if (not _delivered and is_platform(source.platform, "feishu")
                         and getattr(source, "chat_id", None)):
                     _fc_adapter = self._delivery_adapter_for(source)
                     _abandon = getattr(_fc_adapter, "abandon_progress_card", None)
@@ -1073,7 +1073,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             ),
             platform=source.platform,
         )
-        if source.platform == Platform.FEISHU:
+        if is_platform(source.platform, "feishu"):
             # Feishu renders tool progress as a collapsed interactive card instead of a
             # growing post bubble; the adapter owns the card shape and the in-place edits.
             _progress_metadata = dict(_progress_metadata or {})
