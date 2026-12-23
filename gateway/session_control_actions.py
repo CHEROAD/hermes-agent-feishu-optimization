@@ -59,12 +59,13 @@ async def _heartbeat(connection, ref, params, action):
     from gateway.platforms.base import MessageEvent
     from gateway.run import _profile_runtime_scope
     from gateway.session_busy_controls import authorize
-    from gateway.session_local import authorize_local_source
+    from gateway.session_local import authorize_local_source, desktop_owner_full_access
     from hermes_cli.loops import heartbeat_control_output
     authority = connection.authority
     authorize(connection, ref, params, 'session:control')
     live = authority.sessions[ref.session_id]
-    if authorize_local_source(authority.runner, live.source) is not True:
+    if (authorize_local_source(authority.runner, live.source) is not True
+            and not desktop_owner_full_access(connection)):
         raise AuthorityRefusal('permission_denied')
     authority._require_admission_open()
     runner = authority.runner
@@ -89,11 +90,12 @@ async def _goal_mutation(connection, ref, params, action, args):
     from gateway.platforms.base import MessageEvent
     from gateway.run import _profile_runtime_scope
     from gateway.session_busy_controls import authorize
-    from gateway.session_local import authorize_local_source
+    from gateway.session_local import authorize_local_source, desktop_owner_full_access
     authority = connection.authority
     authorize(connection, ref, params, 'session:control')
     live = authority.sessions[ref.session_id]
-    if authorize_local_source(authority.runner, live.source) is not True:
+    if (authorize_local_source(authority.runner, live.source) is not True
+            and not desktop_owner_full_access(connection)):
         raise AuthorityRefusal('permission_denied')
     authority._require_admission_open()
     with _profile_runtime_scope(Path(authority.profile_id)):

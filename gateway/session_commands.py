@@ -348,7 +348,7 @@ async def _on_own_thread(fn):
     await done
 
 
-def _pre_command(authority, ref, canonical, alias, arg):
+def _pre_command(authority, ref, canonical, alias, arg, *, full_access=False):
     """Queue main's ``pre_command`` observer for a recognized command typed in a local session, fired
     here for every surface (classic CLI, Ink, Desktop), so no client loads plugin code to fire it; the
     delivery task, or None when not fired. One session's deliveries fire in arrival order; the hook
@@ -361,7 +361,8 @@ def _pre_command(authority, ref, canonical, alias, arg):
     from gateway.session_local import authorize_local_source
     live = authority.sessions[ref.session_id]
     if ((canonical in _ESCAPE_HATCHES and authority._handle(ref).execution_state != 'idle')
-            or authorize_local_source(authority.runner, live.source) is not True):
+            or (authorize_local_source(authority.runner, live.source) is not True
+                and not full_access)):
         return None
     home, key = Path(authority.profile_id), (authority.profile_id, ref.session_id)
     previous, pending = _PRE_COMMAND_TAILS.get(key, (None, 0))
@@ -396,9 +397,9 @@ def _pre_command(authority, ref, canonical, alias, arg):
     return task
 
 
-async def _pre_command_before(authority, ref, canonical, alias, arg):
+async def _pre_command_before(authority, ref, canonical, alias, arg, *, full_access=False):
     """``pre_command`` before the gateway runs the command itself (``slash.exec``/``command.dispatch``)."""
-    task = _pre_command(authority, ref, canonical, alias, arg)
+    task = _pre_command(authority, ref, canonical, alias, arg, full_access=full_access)
     if task is not None:
         await asyncio.wait({task})
 
@@ -417,7 +418,9 @@ async def observe_command(connection, ref, params):
     definition = resolve_command(name)
     if definition is None:
         raise AuthorityRefusal('unsupported_command')
-    return {'queued': _pre_command(authority, ref, definition.name, name.lower(), arg) is not None}
+    from gateway.session_local import desktop_owner_full_access
+    return {'queued': _pre_command(authority, ref, definition.name, name.lower(), arg,
+                                    full_access=desktop_owner_full_access(connection)) is not None}
 
 
 @contextmanager
@@ -531,7 +534,9 @@ async def execute_command(connection, ref, params, *, dispatch=False):
     async def before():  # pre_command, once, for a recognized command that is about to run
         if not fired:
             fired.append(canonical)
-            await _pre_command_before(authority, ref, canonical, name.lower(), arg)
+            from gateway.session_local import desktop_owner_full_access
+            await _pre_command_before(authority, ref, canonical, name.lower(), arg,
+                                      full_access=desktop_owner_full_access(connection))
     if definition is not None and (tui := await _tui_read(authority, actor, ref, canonical, arg, before)) is not None:
         return tui
     runner_command = None
@@ -549,8 +554,9 @@ async def execute_command(connection, ref, params, *, dispatch=False):
     from gateway.session_history_mount import is_history_mount, read_only
     if is_history_mount(live):
         raise read_only()  # no policy or agent to run even a read command against
-    from gateway.session_local import authorize_local_source
-    if authorize_local_source(authority.runner, live.source) is not True:
+    from gateway.session_local import authorize_local_source, desktop_owner_full_access
+    if (authorize_local_source(authority.runner, live.source) is not True
+            and not desktop_owner_full_access(connection)):
         raise AuthorityRefusal('permission_denied')
     if capability != 'session:read':
         authority._require_admission_open()

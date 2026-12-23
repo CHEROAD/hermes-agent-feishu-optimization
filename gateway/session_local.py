@@ -172,6 +172,37 @@ def authorize_local_source(runner, source):
     return adapter.authorize_source(source)
 
 
+def desktop_owner_full_access(connection) -> bool:
+    """Fork patch: may this connection act on a session whose source is not a registered local one?
+
+    True only for a verified native Desktop owner connection (the bootstrap-minted interactive
+    transport, ``native_owner`` set, ``session:control`` in hand) on a profile whose config sets
+    ``gateway.desktop_full_access: true``. Every other caller keeps the upstream
+    ``authorize_local_source(...) is True`` gate (messaging / kanban / bot_room sessions stay
+    refused for them)."""
+    if connection is None or not getattr(connection, 'native_owner', False):
+        return False
+    actor = getattr(connection, 'actor', None)
+    if actor is None or 'session:control' not in getattr(actor, 'capabilities', ()):
+        return False
+    authority = getattr(connection, 'authority', None)
+    home = getattr(authority, 'profile_id', None)
+    if not home:
+        return False
+    try:
+        from pathlib import Path
+
+        from gateway.run import _load_gateway_config
+        config = _load_gateway_config(Path(home) / 'config.yaml')
+    except Exception:
+        return False
+    section = config.get('gateway') if isinstance(config, dict) else None
+    value = section.get('desktop_full_access') if isinstance(section, dict) else None
+    if isinstance(value, str):
+        return value.strip().lower() in {'1', 'true', 'yes', 'on'}
+    return value is True
+
+
 def _bypass_policy(params, *, private_secrets, client_local=False):
     """Frozen snapshot for --safe-mode / --ignore-user-config: code defaults plus the explicit
     launch options. The profile's config.yaml/.env are never read, so a malformed profile cannot

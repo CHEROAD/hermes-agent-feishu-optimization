@@ -32,14 +32,24 @@ async def shell_exec(connection, ref, params):
     authorize(connection, ref, params, 'session:control')
     authority = connection.authority
     authority._require_admission_open()
-    from gateway.session_local import authorize_local_source
+    from gateway.session_local import authorize_local_source, desktop_owner_full_access
     from gateway.session_policy import policy_for_source
     live = authority.sessions[ref.session_id]
     # Local terminal sessions only: an API, messaging or A2A session has no composer, and running
     # commands for it would be a remote-execution surface with no human at the keyboard.
-    if authorize_local_source(authority.runner, live.source) is not True:
+    owner_access = desktop_owner_full_access(connection)
+    if authorize_local_source(authority.runner, live.source) is not True and not owner_access:
         raise AuthorityRefusal('permission_denied')
     policy = policy_for_source(authority.runner, live.source)
+    if policy is None and owner_access:
+        # Fork patch: a Desktop owner connection on a session with no frozen local policy
+        # (feishu / kanban / bot_room ...) runs in the profile's own default policy.
+        from pathlib import Path
+
+        from gateway.run import _load_gateway_config
+        from gateway.session_policy import build_policy
+        config = _load_gateway_config(Path(authority.profile_id) / 'config.yaml')
+        policy = build_policy({'source': 'gui'}, config, private_secrets={})
     if policy is None:
         raise AuthorityRefusal('permission_denied')
     # The frozen terminal policy chose a sandbox (docker, ssh, ...): the owner's host shell is not
