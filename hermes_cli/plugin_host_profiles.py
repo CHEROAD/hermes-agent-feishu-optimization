@@ -142,8 +142,10 @@ def _extract(plugin_dir: Path, module_name: str) -> dict[str, Any]:
         return {"error": moved}
     env = {key: os.environ[key] for key in ("PATH", "LANG", "LC_ALL", "TZ", "SYSTEMROOT") if key in os.environ}
     # Windows resolves Path.home() from USERPROFILE, never HOME: without it the child cannot start.
+    from hermes_cli.plugin_host import runtime_site_packages
+    runtime_site = runtime_site_packages(repo_root)
     env.update(HOME=str(Path.home()), USERPROFILE=str(Path.home()), HERMES_HOME=home,
-               PYTHONPATH=repo_root,
+               PYTHONPATH=os.pathsep.join([repo_root, runtime_site]) if runtime_site else repo_root,
                **{HOST_PROCESS_ENV: "1"})
     # -P and a trusted cwd: ``-m`` otherwise puts the launch directory ahead of PYTHONPATH, so a
     # ``hermes_cli/`` package in the directory Hermes was started from would run instead of ours.

@@ -598,3 +598,44 @@ def register(ctx):
         manager._plugin_host().shutdown()
     assert not (state / "stale-cleanup").exists()
     assert (state / "live-cleanup").exists()
+
+
+def test_secondary_plugin_host_env_gets_the_pm_runtime_site_packages(tmp_path, monkeypatch):
+    """A secondary-profile plugin host runs under the bare PM interpreter (sys.executable), whose own
+    site-packages holds none of Hermes' deps; the parent got them from activate_dependencies() in-process,
+    and served_profile_child_env strips Hermes-owned PYTHONPATH entries. _env must hand them back, or the
+    child dies on its first import (ruamel via hermes_yaml) and every dashboard request 502s."""
+    from hermes_cli import plugin_host as plugin_host_mod
+
+    _home_with_plugins(tmp_path, monkeypatch, {"quietprobe": "def register(ctx):\n    pass\n"})
+    runtime_site = tmp_path / "pm-runtime-site-packages"
+    runtime_site.mkdir()
+    monkeypatch.setattr(plugin_host_mod, "runtime_site_packages", lambda repo: str(runtime_site))
+    manager = PluginManager()
+    manager.discover_and_load()
+    try:
+        env = manager._plugin_host()._env(own=False, templates=None, launcher=[])
+        entries = env["PYTHONPATH"].split(os.pathsep)
+        assert str(runtime_site) in entries
+        assert entries[0] == str(plugin_host_mod.project_root_str())
+    finally:
+        manager.unload()
+        manager._plugin_host().shutdown()
+
+
+def test_runtime_site_packages_reads_the_selected_pm_environment(tmp_path, monkeypatch):
+    from hermes_cli import plugin_host as plugin_host_mod
+    from pm import environments
+
+    facts = tmp_path / "facts.json"
+    facts.write_text("{}", encoding="utf-8")
+    venv = tmp_path / "venv"
+    site = venv / "lib" / "python3.14" / "site-packages"
+    site.mkdir(parents=True)
+    monkeypatch.setattr(environments, "runtime_facts_path", lambda root: facts)
+    monkeypatch.setattr(environments, "selected_venv", lambda root: venv)
+    monkeypatch.setattr(environments, "site_packages", lambda v: site)
+    assert plugin_host_mod.runtime_site_packages(str(tmp_path)) == str(site)
+
+    facts.unlink()
+    assert plugin_host_mod.runtime_site_packages(str(tmp_path)) is None

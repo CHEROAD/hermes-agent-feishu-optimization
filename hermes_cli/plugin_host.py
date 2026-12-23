@@ -89,6 +89,26 @@ def _hosted_ambient_credentials(home: Path, own: Optional[bool] = None,
         return {name: value for name in sorted(names) if (value := get_secret(name))}
 
 
+def runtime_site_packages(repo_root: str) -> str | None:
+    """The PM-selected dependency environment's site-packages, if this install uses one.
+
+    The gateway runs under the bare PM toolchain interpreter with deps activated in-process
+    (hermes_bootstrap -> pm.environments.activate_dependencies). Child processes spawned from
+    it (the secondary-profile plugin host) get no such activation and lose Hermes-owned
+    PYTHONPATH entries, so they must be handed the runtime site-packages explicitly.
+    """
+    try:
+        from pm.environments import runtime_facts_path, selected_venv, site_packages
+        root = Path(repo_root)
+        if not runtime_facts_path(root).is_file():
+            return None
+        site = site_packages(selected_venv(root))
+        return str(site) if site.is_dir() else None
+    except Exception:
+        logger.debug("Plugin host: could not resolve the PM runtime site-packages", exc_info=True)
+        return None
+
+
 class PluginHost:
     """One host process for one :class:`~hermes_cli.plugins.PluginManager` (one profile home)."""
 
@@ -212,6 +232,9 @@ class PluginHost:
         # (``PYTHONPATH=:/x``) would put that home back on the import path that -P keeps it off.
         inherited = env.get("PYTHONPATH")
         entries = [os.path.abspath(p or os.curdir) for p in inherited.split(os.pathsep)] if inherited else []
+        runtime_site = runtime_site_packages(repo_root)
+        if runtime_site and runtime_site not in entries:
+            entries.append(runtime_site)
         env["PYTHONPATH"] = os.pathsep.join([repo_root, *entries])
         env.setdefault("HERMES_PLUGIN_HOST_LOG_LEVEL", "WARNING")
         from hermes_cli.plugin_isolation import HOST_PROCESS_ENV
